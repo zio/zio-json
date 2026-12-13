@@ -149,7 +149,7 @@ runSync(ZStream.empty.via(JsonEncoder[Event].encodeJsonArrayPipeline).runCollect
 The three encoders share one implementation, so they format and emit output the same way:
 
 - The output is always compact, written without indentation. There is no pretty-printed streaming form.
-- The characters go through a `java.io.BufferedWriter` with a buffer of `ZStream.DefaultChunkSize` (4096) characters. Characters reach the output stream only when the buffer fills, in whole 4096-character blocks, or when the input stream ends and the rest is flushed. The pipelines can also emit empty chunks in between.
+- The characters go through a buffer of `ZStream.DefaultChunkSize` (4096) characters. Characters reach the output stream only when the buffer fills, in whole 4096-character blocks, or when the input stream ends and the rest is flushed. The pipelines can also emit empty chunks in between.
 - Writing happens inside `ZIO.attemptBlocking`, on ZIO's blocking thread pool.
 
 The buffering affects slow or never-ending sources, such as server-sent events or a log tail: a value can wait in the buffer until about 4 KB of later output arrives. An event such as `{"id":1,"kind":"created"}` takes 26 characters with its newline, so about 150 events fill one block. To send each value as soon as it is produced, encode the values one at a time instead, for example with `events.map(_.toJson + "\n")`.

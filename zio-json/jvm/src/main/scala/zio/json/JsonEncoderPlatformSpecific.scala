@@ -1,6 +1,6 @@
 package zio.json
 
-import zio.json.internal.WriteWriter
+import zio.json.internal.BufferedWrite
 import zio.stream._
 import zio.{ Chunk, Ref, Unsafe, ZIO }
 
@@ -34,7 +34,7 @@ trait JsonEncoderPlatformSpecific[A] { self: JsonEncoder[A] =>
           chunkBuffer <- Ref.make(Chunk.fromIterable(startWith.toList))
           writer      <- ZIO.fromAutoCloseable {
                       ZIO.succeed {
-                        new java.io.BufferedWriter(
+                        new BufferedWrite(
                           new java.io.Writer {
                             override def write(buffer: Array[Char], offset: Int, len: Int): Unit = {
                               val copy = new Array[Char](len)
@@ -51,7 +51,6 @@ trait JsonEncoderPlatformSpecific[A] { self: JsonEncoder[A] =>
                         )
                       }
                     }
-          writeWriter          <- ZIO.succeed(new WriteWriter(writer))
           hasAtLeastOneElement <- Ref.make(false)
           push                  = { (is: Option[Chunk[A]]) =>
             val pushChars = chunkBuffer.getAndUpdate(c => if (c.isEmpty) c else Chunk())
@@ -70,10 +69,10 @@ trait JsonEncoderPlatformSpecific[A] { self: JsonEncoder[A] =>
               case Some(xs) =>
                 ZIO.attemptBlocking {
                   for (x <- xs) {
-                    unsafeEncode(x, indent = None, writeWriter)
+                    unsafeEncode(x, indent = None, writer)
 
                     for (s <- delimiter)
-                      writeWriter.write(s)
+                      writer.write(s)
                   }
                 } *> hasAtLeastOneElement.set(true).when(xs.nonEmpty) *> pushChars
             }
