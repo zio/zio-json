@@ -112,7 +112,7 @@ Inside a hand-written encoder, write to the `Write` that `JsonEncoder#unsafeEnco
 
 ### Writing Straight to a `java.io.Writer`
 
-`toJson` always builds the whole document as a `String`. When the output goes to a `java.io.Writer`, such as a file or a servlet response, `zio.json.internal.WriteWriter` adapts the writer to the `Write` interface, so `JsonEncoder#unsafeEncode` can write into it directly. The JVM streaming encoders use it internally:
+`toJson` always builds the whole document as a `String`. When the output goes to a `java.io.Writer`, such as a file or a servlet response, `zio.json.internal.WriteWriter` adapts the writer to the `Write` interface, so `JsonEncoder#unsafeEncode` can write into it directly:
 
 ```scala mdoc:silent:reset-object
 import java.io.StringWriter
@@ -137,7 +137,7 @@ The `StringWriter` now holds the encoded JSON:
 writer.toString
 ```
 
-`WriteWriter` passes a `String` to the underlying writer in one call, but every other character in a separate call, so wrap an unbuffered writer in a `java.io.BufferedWriter`. Everything in `zio.json.internal` is a low-level API without a compatibility guarantee. For ZIO streams, prefer the streaming encoders described in [Streaming API](../reference/streaming.md).
+`WriteWriter` passes a `String` to the underlying writer in one call, but every other character in a separate call, so wrap an unbuffered writer in a `java.io.BufferedWriter`, or use `zio.json.internal.BufferedWrite(writer, bufferSize)` instead. `BufferedWrite` buffers the characters without the lock that `java.io.BufferedWriter` takes on every call, and the JVM streaming encoders use it internally. It is not thread-safe, and the buffered characters reach the writer only when you call its `flush` or `close`. Everything in `zio.json.internal` is a low-level API without a compatibility guarantee. For ZIO streams, prefer the streaming encoders described in [Streaming API](../reference/streaming.md).
 
 ## Decoding Faster
 
