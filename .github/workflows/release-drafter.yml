@@ -20,6 +20,6 @@ jobs:
     continue-on-error: false
     steps:
     - name: Update Release Draft
-      uses: release-drafter/release-drafter@v8
+      uses: release-drafter/release-drafter@v7
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
