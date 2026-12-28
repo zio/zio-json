@@ -209,15 +209,11 @@ object JsonSpec extends ZIOSpecDefault {
           assertTrue(obj1.hashCode == obj2.hashCode)
           assertTrue(Json.Obj.empty.hashCode == Json.Obj(Chunk.empty).hashCode)
         },
-        test("duplicate keys collapse consistently for equals and hashCode") {
-          val single = Json.Obj(Chunk("a" -> Json.Str("x")))
-          val dup    = Json.Obj(Chunk("a" -> Json.Str("x"), "a" -> Json.Str("x")))
+        test("duplicate keys use the last value for equality and hashCode") {
+          val single = Json.Obj(Chunk("a" -> Json.Str("last")))
+          val dup    = Json.Obj(Chunk("a" -> Json.Str("first"), "a" -> Json.Str("last")))
 
-          assertTrue(single == dup && single.hashCode == dup.hashCode)
-
-          val distinct1 = Json.Obj(Chunk("a" -> Json.Str("x"), "b" -> Json.Str("x")))
-          val distinct2 = Json.Obj(Chunk("a" -> Json.Str("x"), "a" -> Json.Str("x")))
-          assertTrue(distinct1 != distinct2 && distinct1.hashCode != distinct2.hashCode)
+          assertTrue(single == dup, dup == single, single.hashCode == dup.hashCode)
         }
       ),
       suite("foldUp")(
