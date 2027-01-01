@@ -307,9 +307,10 @@ Three of the overloads behave differently from what the `java.io.Writer` names s
 - `write(cs, from, to)` takes an exclusive end index `to`, not a length as `java.io.Writer#write(cbuf, off, len)` does. It writes `cs(from)` up to `cs(to - 1)`.
 - The `write(s: Short)` overloads do not write a number. Each `Short` packs two characters, low byte first. The library uses them for indentation; to write a number, call the number's encoder, for example `JsonEncoder.int.unsafeEncode(n, indent, out)`.
 - `zio.json.internal.WriteWriter(out: java.io.Writer)` wraps a `java.io.Writer` in a `Write`, so an encoder can write straight into a file or socket writer without building a `String` first.
+- `zio.json.internal.BufferedWrite(out: java.io.Writer, bufferSize: Int)` also wraps a `java.io.Writer`, but buffers up to `bufferSize` characters and passes them on in blocks, without the lock that `java.io.BufferedWriter` takes on every call. It is not thread-safe, and the buffered characters reach `out` only on `flush` or `close`.
 
 :::warning[No compatibility guarantee]
-`Write` and `WriteWriter` live in the `zio.json.internal` package. The library may change anything in that package in any release, without a deprecation period. Keep hand-written encoders small, and prefer `contramap` when it is fast enough.
+`Write`, `WriteWriter` and `BufferedWrite` live in the `zio.json.internal` package. The library may change anything in that package in any release, without a deprecation period. Keep hand-written encoders small, and prefer `contramap` when it is fast enough.
 :::
 
 To see the exclusive end index, we write a slice of a character array through `WriteWriter` into a `java.io.StringWriter`:

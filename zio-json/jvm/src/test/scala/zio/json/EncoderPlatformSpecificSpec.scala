@@ -83,6 +83,36 @@ object EncoderPlatformSpecificSpec extends ZIOSpecDefault {
             .run(ZSink.mkString)
 
           assertZIO(emptyArray)(equalTo("[]"))
+        },
+        test("encodeJsonLinesPipeline and encodeJsonArrayPipeline write the same characters as toJson") {
+          check(Gen.listOfBounded(0, 100)(Gen.stringBounded(0, 200)(Gen.unicodeChar)), Gen.int(1, 10)) {
+            (xs, chunkSize) =>
+              val stream = ZStream.fromIterable(xs).rechunk(chunkSize)
+
+              for {
+                lines <- stream.via(JsonEncoder[String].encodeJsonLinesPipeline).runCollect
+                array <- stream.via(JsonEncoder[String].encodeJsonArrayPipeline).runCollect
+              } yield {
+                assert(lines.mkString)(equalTo(xs.map(_.toJson + "\n").mkString)) &&
+                assert(array.mkString)(equalTo(xs.toJson))
+              }
+          }
+        },
+        test("encodeJsonLinesPipeline keeps every char of a char range longer than DefaultChunkSize") {
+          // writes the chars between the first and the last of `<a>`
+          val rangeEncoder = new JsonEncoder[String] {
+            def unsafeEncode(a: String, indent: Option[Int], out: zio.json.internal.Write): Unit = {
+              val cs = s"<$a>".toCharArray
+              out.write(cs, 1, cs.length - 1)
+            }
+          }
+          val long = List.tabulate(ZStream.DefaultChunkSize * 2 + 1)(i => ('a' + i % 26).toChar).mkString
+
+          for {
+            xs <- ZStream("ab", long, "cd").via(rangeEncoder.encodeJsonLinesPipeline).runCollect
+          } yield {
+            assert(xs.mkString)(equalTo(s"ab\n$long\ncd\n"))
+          }
         }
       ),
       suite("helpers in zio.json")(
