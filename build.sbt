@@ -1,11 +1,13 @@
 import BuildHelper.*
-import com.typesafe.tools.mima.core.Problem
+import com.typesafe.tools.mima.core.*
 import com.typesafe.tools.mima.core.ProblemFilters.exclude
 import com.typesafe.tools.mima.plugin.MimaKeys.mimaPreviousArtifacts
 import explicitdeps.ExplicitDepsPlugin.autoImport.moduleFilterRemoveValue
 import sbtcrossproject.CrossPlugin.autoImport.crossProject
+import zio.sbt.githubactions.Step
 
-Global / onChangedBuildSource := ReloadOnSourceChanges
+ThisBuild / ciCheckScaladocExamples := true
+Global / onChangedBuildSource       := ReloadOnSourceChanges
 
 inThisBuild(
   List(
@@ -25,7 +27,20 @@ inThisBuild(
       val centralSnapshots = "https://central.sonatype.com/repository/maven-snapshots/"
       if (isSnapshot.value) Some("central-snapshots" at centralSnapshots)
       else localStaging.value
-    }
+    },
+    ciEnabledBranches                := Seq("series/2.x"),
+    ciTargetJavaVersions             := Seq("17", "21", "25"),
+    ciCheckArtifactsCompilationSteps :=
+      ciCheckArtifactsCompilationSteps.value ++ Seq(
+        Step.SingleStep(
+          name = "Compile benchmarks",
+          run = Some("sbt ++2.13.x jmh:compile")
+        ),
+        Step.SingleStep(
+          name = "Check binary compatibility",
+          run = Some("sbt +mimaReportBinaryIssues")
+        )
+      )
   )
 )
 
@@ -64,10 +79,16 @@ addCommandAlias(
   "zioJsonMacrosNative/test; zioJsonInteropScalaz7xNative/test"
 )
 
-val zioVersion = "2.1.26"
+addCommandAlias(
+  "lint",
+  "++2.12.x; check; ++2.13.x; check; ++3.x; check"
+)
+
+val zioVersion = "2.2.0"
 
 lazy val zioJsonRoot = project
   .in(file("."))
+  .enablePlugins(ZioSbtCiPlugin)
   .settings(
     publish / skip        := true,
     mimaPreviousArtifacts := Set(),
@@ -76,6 +97,7 @@ lazy val zioJsonRoot = project
   )
   .aggregate(
     docs,
+    docsScala3,
     zioJsonJVM,
     zioJsonJS,
     zioJson.native,
@@ -106,11 +128,8 @@ lazy val zioJson = crossProject(JSPlatform, JVMPlatform, NativePlatform)
   .enablePlugins(NeoJmhPlugin)
   .settings(
     scalacOptions -= "-Xfatal-warnings", // not quite ready.
-
     // as per @fommil, optimization slows things down.
-    scalacOptions -= "-opt:l:inline",
-    scalacOptions -= "-opt-inline-from:zio.internal.**",
-    Test / scalacOptions ++= {
+    scalacOptions ++= {
       if (scalaVersion.value == Scala3)
         Vector("-Yretain-trees", "-Xmax-inlines:128")
       else
@@ -122,8 +141,8 @@ lazy val zioJson = crossProject(JSPlatform, JVMPlatform, NativePlatform)
       "org.scala-lang.modules"                %%% "scala-collection-compat" % "2.14.0"     % Test,
       "dev.zio"                               %%% "zio-test"                % zioVersion   % Test,
       "dev.zio"                               %%% "zio-test-sbt"            % zioVersion   % Test,
-      "com.github.plokhotnyuk.jsoniter-scala" %%% "jsoniter-scala-core"     % "2.39.1"     % Test,
-      "com.github.plokhotnyuk.jsoniter-scala" %%% "jsoniter-scala-macros"   % "2.39.1"     % Test,
+      "com.github.plokhotnyuk.jsoniter-scala" %%% "jsoniter-scala-core"     % "2.42.1"     % Test,
+      "com.github.plokhotnyuk.jsoniter-scala" %%% "jsoniter-scala-macros"   % "2.42.1"     % Test,
       "io.circe"                              %%% "circe-core"              % circeVersion % Test,
       "io.circe"                              %%% "circe-generic"           % circeVersion % Test,
       "io.circe"                              %%% "circe-parser"            % circeVersion % Test,
@@ -133,9 +152,7 @@ lazy val zioJson = crossProject(JSPlatform, JVMPlatform, NativePlatform)
     libraryDependencies ++= {
       CrossVersion.partialVersion(scalaVersion.value) match {
         case Some((3, _)) =>
-          Seq(
-            "com.softwaremill.magnolia1_3" %%% "magnolia" % "1.3.23"
-          )
+          Seq.empty
         case _ =>
           Seq(
             "org.scala-lang"                 % "scala-reflect" % scalaVersion.value % Provided,
@@ -238,8 +255,32 @@ lazy val zioJson = crossProject(JSPlatform, JVMPlatform, NativePlatform)
     inConfig(Jmh)(org.scalafmt.sbt.ScalafmtPlugin.scalafmtConfigSettings(Jmh)),
     testFrameworks += new TestFramework("zio.test.sbt.ZTestFramework"),
     mimaBinaryIssueFilters ++= Seq(
-      exclude[Problem]("zio.json.CaseObjectDecoder.*") // FIXME: false negative reported by mima
+      exclude[Problem]("zio.json.CaseObjectDecoder.*"),
+      exclude[MissingClassProblem]("zio.json.CaseObjectDecoder"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonDecoder.join"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonDecoder.split"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonDecoder.subtypes$default$2"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonDecoder.getParams$default$4"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonDecoder.getParams_$default$5"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonDecoder.getParams__$default$6"),
+      exclude[MissingTypesProblem]("zio.json.DeriveJsonDecoder$"),
+      exclude[MissingClassProblem]("zio.json.DeriveJsonDecoder$ArraySeq"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonEncoder.join"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonEncoder.split"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonEncoder.subtypes$default$2"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonEncoder.getParams$default$4"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonEncoder.getParams_$default$5"),
+      exclude[DirectMissingMethodProblem]("zio.json.DeriveJsonEncoder.getParams__$default$6"),
+      exclude[MissingTypesProblem]("zio.json.DeriveJsonEncoder$"),
+      exclude[MissingClassProblem]("zio.json.JsonDecoderDerivation"),
+      exclude[MissingClassProblem]("zio.json.JsonDecoderDerivation$ArraySeq"),
+      exclude[MissingClassProblem]("zio.json.JsonEncoderDerivation"),
+      exclude[MissingClassProblem]("zio.json.macros$package"),
+      exclude[MissingClassProblem]("zio.json.macros$package$")
     )
+  )
+  .jvmSettings(
+    Jmh / unmanagedClasspath ++= (Test / fullClasspath).value
   )
   .jsSettings(
     mimaBinaryIssueFilters ++= Seq(
@@ -308,7 +349,7 @@ lazy val zioJsonYaml = project
   .settings(buildInfoSettings("zio.json.yaml"))
   .settings(
     libraryDependencies ++= Seq(
-      "org.yaml"                % "snakeyaml"               % "2.6",
+      "org.yaml"                % "snakeyaml"               % "2.7",
       "org.scala-lang.modules" %% "scala-collection-compat" % "2.14.0",
       "dev.zio"                %% "zio"                     % zioVersion,
       "dev.zio"                %% "zio-test"                % zioVersion % Test,
@@ -349,7 +390,7 @@ lazy val zioJsonInteropHttp4s = project
   .settings(buildInfoSettings("zio.json.interop.http4s"))
   .settings(
     libraryDependencies ++= Seq(
-      "org.http4s"    %% "http4s-dsl"       % "0.23.36",
+      "org.http4s"    %% "http4s-dsl"       % "0.23.38",
       "dev.zio"       %% "zio"              % zioVersion,
       "org.typelevel" %% "cats-effect"      % "3.7.0",
       "dev.zio"       %% "zio-interop-cats" % "23.1.0.13" % Test,
@@ -441,6 +482,26 @@ lazy val docs = project
       zioJsonGolden
     ),
     mimaPreviousArtifacts := Set(),
+    readmeBanner          := {
+      val logoBase = "https://raw.githubusercontent.com/zio/zio-json/series/2.x/brand/svg"
+      // <picture> lets GitHub swap the lockup per theme: the light lockup's wordmark is near-black
+      // ink, which would be invisible on GitHub's dark canvas without the dark variant.
+      s"""|
+          |<picture>
+          |  <source media="(prefers-color-scheme: dark)" srcset="$logoBase/zio-json-lockup-dark.svg">
+          |  <img alt="ZIO JSON" src="$logoBase/zio-json-lockup-light.svg" width="520">
+          |</picture>
+          |""".stripMargin
+    },
+    // The banner is the logo lockup, which already spells "ZIO JSON", so drop the "# ZIO JSON"
+    // heading the plugin puts after it; otherwise the name renders twice in a row. The image's
+    // alt text keeps the accessible name.
+    generateReadme := {
+      val _      = generateReadme.value
+      val readme = (ThisBuild / baseDirectory).value / "README.md"
+      val title  = "\n# " + projectName.value + "\n"
+      IO.write(readme, IO.read(readme).replaceFirst(java.util.regex.Pattern.quote(title), ""))
+    },
     readmeAcknowledgement :=
       """|- Uses [JsonTestSuite](https://github.com/nst/JSONTestSuite) to test parsing. (c) 2016 Nicolas Seriot)
          |
@@ -448,3 +509,16 @@ lazy val docs = project
          |""".stripMargin
   )
   .enablePlugins(WebsitePlugin)
+
+// Scala 3 code shown in the documentation. The docs project above runs mdoc on Scala 2.13 only, so
+// Scala 3 examples live here as ordinary sources under src/main/scala-3: the Scala 3 leg of
+// `sbt +test` compiles them in CI (the Scala 2 legs have nothing to compile), and the pages print
+// them with `docs.Scala3Source.print`.
+lazy val docsScala3 = project
+  .in(file("zio-json-docs-scala3"))
+  .settings(stdSettings("zio-json-docs-scala3"))
+  .settings(
+    publish / skip        := true,
+    mimaPreviousArtifacts := Set()
+  )
+  .dependsOn(zioJsonJVM)

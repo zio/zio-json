@@ -2,11 +2,14 @@
 [//]: # (So please do not edit it manually. Instead, change "docs/index.md" file or sbt setting keys)
 [//]: # (e.g. "readmeDocumentation" and "readmeSupport".)
 
-# ZIO JSON
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/zio/zio-json/series/2.x/brand/svg/zio-json-lockup-dark.svg">
+  <img alt="ZIO JSON" src="https://raw.githubusercontent.com/zio/zio-json/series/2.x/brand/svg/zio-json-lockup-light.svg" width="520">
+</picture>
 
 [ZIO Json](https://github.com/zio/zio-json) is a fast and secure JSON library with tight ZIO integration.
 
-[![Production Ready](https://img.shields.io/badge/Project%20Stage-Production%20Ready-brightgreen.svg)](https://github.com/zio/zio/wiki/Project-Stages) [![Sonatype Releases](https://img.shields.io/nexus/r/https/oss.sonatype.org/dev.zio/zio-json_2.13.svg?label=Sonatype%20Release)](https://oss.sonatype.org/content/repositories/releases/dev/zio/zio-json_2.13/) [![Sonatype Snapshots](https://img.shields.io/nexus/s/https/oss.sonatype.org/dev.zio/zio-json_2.13.svg?label=Sonatype%20Snapshot)](https://oss.sonatype.org/content/repositories/snapshots/dev/zio/zio-json_2.13/) [![javadoc](https://javadoc.io/badge2/dev.zio/zio-json-docs_2.13/javadoc.svg)](https://javadoc.io/doc/dev.zio/zio-json-docs_2.13) [![ZIO JSON](https://img.shields.io/github/stars/zio/zio-json?style=social)](https://github.com/zio/zio-json)
+[![Production Ready](https://img.shields.io/badge/Project%20Stage-Production%20Ready-brightgreen.svg)](https://github.com/zio/zio/wiki/Project-Stages) ![CI Badge](https://github.com/zio/zio-json/workflows/CI/badge.svg) [![Sonatype Releases](https://img.shields.io/maven-central/v/dev.zio/zio-json_2.13.svg?label=Sonatype%20Release)](https://central.sonatype.com/artifact/dev.zio/zio-json_2.13) [![Sonatype Snapshots](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Fcentral.sonatype.com%2Frepository%2Fmaven-snapshots%2Fdev%2Fzio%2Fzio-json_2.13%2Fmaven-metadata.xml&label=Sonatype%20Snapshot)](https://central.sonatype.com/repository/maven-snapshots/dev/zio/zio-json_2.13/) [![javadoc](https://javadoc.io/badge2/dev.zio/zio-json_2.13/javadoc.svg)](https://javadoc.io/doc/dev.zio/zio-json_2.13) [![ZIO JSON](https://img.shields.io/github/stars/zio/zio-json?style=social)](https://github.com/zio/zio-json)
 
 ## Introduction
 
@@ -15,7 +18,7 @@ The goal of this project is to create the best all-round JSON library for Scala:
 - **Performance** to handle more requests per second than the incumbents, i.e. reduced operational costs.
 - **Security** to mitigate against adversarial JSON payloads that threaten the capacity of the server.
 - **Fast Compilation** no shapeless, no type astronautics.
-- **Future-Proof**, prepared for Scala 3 and runs on JDK 11+ JVMs.
+- **Future-Proof**, prepared for Scala 3 and next-generation Java.
 - **Simple** small codebase, concise documentation that covers everything.
 - **Helpful errors** are readable by humans and machines.
 - **ZIO Integration** so nothing more is required.
@@ -25,157 +28,18 @@ The goal of this project is to create the best all-round JSON library for Scala:
 In order to use this library, we need to add the following line in our `build.sbt` file:
 
 ```scala
-libraryDependencies += "dev.zio" %% "zio-json" % "0.7.42"
+libraryDependencies += "dev.zio" %% "zio-json" % "1.1.2"
 ```
 
-## Example
-
-Let's try a simple example of encoding and decoding JSON using ZIO JSON.
-
-All the following code snippets assume that the following imports have been declared
+For cross-platform projects with Scala.js and Scala Native need to replace `%%` operator by `%%%`, 
+and optionally when using `java.time.ZoneId` and `java.time.ZonedDateTime` types need to add 
+the dependency on the latest version of Timezone DB:
 
 ```scala
-import zio.json._
+libraryDependencies += "io.github.cquiroz" %%% "scala-java-time-tzdb" % "latest.integration"
 ```
 
-Say we want to be able to read some JSON like
-
-```json
-{"curvature":0.5}
-```
-
-into a Scala `case class`
-
-```scala
-final case class Banana(curvature: Double)
-```
-
-To do this, we derive an *instance* of the `JsonDecoder` typeclass for `Banana`.
-
-```scala
-final case class Banana(curvature: Double) derives JsonDecoder
-```
-
-> [!NOTE]
->
-> In scala 2, we need to use the `zio-json` semi-automatic derivation. It is best practice to put it on the companion of `Banana`, like so
->
-> ```scala
-> object Banana {
->   implicit val decoder: JsonDecoder[Banana] = DeriveJsonDecoder.gen[Banana]
-> }
-> ```
-
-Now we can parse JSON into our object
-
-```
-scala> """{"curvature":0.5}""".fromJson[Banana]
-val res: Either[String, Banana] = Right(Banana(0.5))
-```
-
-Likewise, to produce JSON from our data we derive a `JsonEncoder`
-
-```scala
-final case class Banana(curvature: Double) derives JsonEncoder
-
-scala> Banana(0.5).toJson
-val res: String = {"curvature":0.5}
-
-scala> Banana(0.5).toJsonPretty
-val res: String =
-{
-  "curvature" : 0.5
-}
-```
-
-> [!NOTE]
->
-> In scala 2:
-> ```scala
-> object Banana {
->   ...
->   implicit val encoder: JsonEncoder[Banana] = DeriveJsonEncoder.gen[Banana]
-> }
-> ```
-
-And bad JSON will produce an error in `jq` syntax with an additional piece of contextual information (in parentheses)
-
-```
-scala> """{"curvature": true}""".fromJson[Banana]
-val res: Either[String, Banana] = Left(.curvature(expected a Double))
-```
-
-Say we extend our data model to include more data types
-
-```scala
-enum Fruit {
-  case Banana(curvature: Double)
-  case Apple(poison: Boolean)
-}
-```
-
-we can generate the encoder and decoder for the entire `sealed` family using `JsonCodec`
-
-```scala
-enum Fruit derives JsonCodec {
-  case Banana(curvature: Double)
-  case Apple(poison: Boolean)
-}
-```
-
-> [!NOTE]
->
-> In scala 2:
->
-> ```scala mdoc:compile-only
-> import zio.json._
-> 
-> sealed trait Fruit
-> final case class Banana(curvature: Double) extends Fruit
-> final case class Apple(poison: Boolean)    extends Fruit
-> 
-> object Fruit {
->   implicit val decoder: JsonDecoder[Fruit] =
->     DeriveJsonDecoder.gen[Fruit]
-> 
->   implicit val encoder: JsonEncoder[Fruit] =
->     DeriveJsonEncoder.gen[Fruit]
-> }
-> 
-> val json1         = """{ "Banana":{ "curvature":0.5 }}"""
-> val json2         = """{ "Apple": { "poison": false }}"""
-> val malformedJson = """{ "Banana":{ "curvature": true }}"""
-> 
-> json1.fromJson[Fruit]
-> json2.fromJson[Fruit]
-> malformedJson.fromJson[Fruit]
-> 
-> List(Apple(false), Banana(0.4)).toJsonPretty
-> ```
-
-allowing us to load the fruit based on a single field type tag in the JSON
-
-```
-scala> """{"Banana":{"curvature":0.5}}""".fromJson[Fruit]
-val res: Either[String, Fruit] = Right(Banana(0.5))
-
-scala> """{"Apple":{"poison":false}}""".fromJson[Fruit]
-val res: Either[String, Fruit] = Right(Apple(false))
-```
-
-Almost all of the standard library data types are supported as fields on the case class, and it is easy to add support if one is missing.
-
-# How
-
-High **performance** is achieved by decoding JSON directly from the input source into business objects. See benchmark results of throughput and allocation rate for synthetic and real-world message samples in comparison with other JSON parsers [here](https://plokhotnyuk.github.io/jsoniter-scala/).
-
-Best in class **security** is achieved with an aggressive *early exit* strategy that avoids costly stack traces, even when parsing malformed numbers. Malicious (and badly formed) payloads are rejected before finishing reading.
-
-**Fast compilation** and **future-proofing** is possible thanks to [Magnolia](https://propensive.com/opensource/magnolia/) which allows us to generate boilerplate in a way that will survive the exodus to Scala 3. `zio-json` is internally implemented using a [`java.io.Reader`](https://docs.oracle.com/en/java/javase/14/docs/api/java.base/java/io/Reader.html) / [`java.io.Writer`](https://docs.oracle.com/en/java/javase/14/docs/api/java.base/java/io/Writer.html)-like interface, which is making a comeback to center stage in Loom.
-
-**Simplicity** is achieved by using well-known software patterns and avoiding bloat. The only requirement to use this library is to know about Scala's encoding of typeclasses, described in [Functional Programming for Mortals](https://leanpub.com/fpmortals/read#leanpub-auto-functionality).
-
-**Helpful errors** are produced in the form of a [`jq`](https://stedolan.github.io/jq/) query, with a note about what went wrong, pointing to the exact part of the payload that failed to parse.
+Continue with the [Getting Started](docs/tutorial/getting-started.mdx) guide for a walkthrough of encoding and decoding JSON with ZIO JSON.
 
 ## Documentation
 
