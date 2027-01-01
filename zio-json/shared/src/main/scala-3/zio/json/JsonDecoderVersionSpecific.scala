@@ -43,7 +43,10 @@ trait DecoderNamedTuples {
     namedTupleDecoder[T](
       paramCount = constValue[NamedTuple.Size[T]],
       paramNames = constValueTuple[Names[T]],
-      paramDecoders = summonAll[Tuple.Map[DropNames[T], JsonDecoder]],
+      paramDecoders = {
+        given JsonCodecConfiguration = config // for the named tuples nested in T
+        summonAll[Tuple.Map[DropNames[T], JsonDecoder]]
+      },
       config = config
     )
 

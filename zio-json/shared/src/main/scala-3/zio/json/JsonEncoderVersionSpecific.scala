@@ -41,7 +41,10 @@ private[json] trait EncoderNamedTuplesVersionSpecific {
     namedTupleEncoder[T, Names[T], DropNames[T]](
       paramCount = constValue[NamedTuple.Size[T]],
       paramNames = constValueTuple[NamedTuple.Names[T]],
-      paramEncoders = summonAll[Tuple.Map[DropNames[T], JsonEncoder]],
+      paramEncoders = {
+        given JsonCodecConfiguration = config // for the named tuples nested in T
+        summonAll[Tuple.Map[DropNames[T], JsonEncoder]]
+      },
       config = config
     )
 
