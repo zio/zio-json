@@ -4,6 +4,7 @@ import zio._
 import zio.stream._
 
 import java.io.{ File, IOException }
+import java.util.concurrent.FutureTask
 
 object TestUtils {
   def writeFile(path: String, s: String): Unit = {
@@ -37,6 +38,20 @@ object TestUtils {
       val folder = new File(url.getPath)
 
       folder.listFiles.toVector.map(p => folder.toPath.relativize(p.toPath).toString)
+    }
+
+  /**
+   * Runs `body` on a new thread that has a stack of `megabytes` MB.
+   *
+   * How deep a decoder can recurse on the default stack depends on the JVM and on what the JIT has compiled so far, so
+   * a test that decodes a deeply nested document has to choose its stack size.
+   */
+  def onThreadWithStackOf[A](megabytes: Int)(body: => A): UIO[A] =
+    ZIO.succeedBlocking {
+      val task   = new FutureTask[A](() => body)
+      val thread = new Thread(null, task, "test-with-own-stack", megabytes * 1024L * 1024L)
+      thread.start()
+      task.get()
     }
 
   def asChars(str: String): CharSequence =

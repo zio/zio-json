@@ -25,9 +25,10 @@ object DecoderPlatformSpecificSpec extends ZIOSpecDefault {
 
         for {
           s <- getResourceAsStringM(testFile)
-          r <- ZIO.fromEither(s.fromJson[Json]).exit
+          // a stack too small for the 100 000 levels of this file, because the default one is sometimes big enough
+          r <- onThreadWithStackOf(megabytes = 1)(s.fromJson[Json])
         } yield {
-          assert(r)(fails(equalTo("Unexpected structure")))
+          assert(r)(isLeft(equalTo("Unexpected structure")))
         }
       },
       test("googleMapsNormal") {
