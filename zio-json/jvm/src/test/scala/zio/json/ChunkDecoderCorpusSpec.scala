@@ -72,8 +72,8 @@ object ChunkDecoderCorpusSpec extends ZIOSpecDefault {
     for {
       paths <- getResourcePaths(folder)
       files  = paths.filter(p => p.endsWith(".json") || p.endsWith(".jsonlines")).sorted
-      // enough stack to read the files that nest 100 000 levels deep to their end: on the default stack, each path could
-      // either do that or overflow, and the two outcomes have different error messages
+      // enough stack to read the files that nest 100 000 levels deep to their end: on the default stack, each path
+      // could either do that or overflow, and the two outcomes have different error messages
       bad <- onThreadWithStackOf(megabytes = 512)(files.flatMap(p => disagreements(p, resourceBytes(s"$folder/$p"))))
     } yield assertTrue(files.length >= expected, bad == Vector.empty[String])
 
