@@ -973,6 +973,25 @@ private[json] object MacroHelpers {
     Expr(labels)
   }
 
+  // The givens that derive named tuple instances take their config from implicit scope, where a config passed
+  // explicitly to `gen` is not found. Such an instance must be summoned again, with that config as a given.
+  private def derivesNamedTuple(instance: Expr[Any])(using Quotes): Boolean = {
+    import quotes.reflect.*
+    val namedTupleGivens = Set(
+      TypeRepr.of[DecoderNamedTuples].typeSymbol.methodMember("deriveJsonDecoder").head,
+      TypeRepr.of[EncoderNamedTuplesVersionSpecific].typeSymbol.methodMember("deriveJsonEncoder").head
+    )
+    val finder = new TreeAccumulator[Boolean] {
+      def foldTree(found: Boolean, tree: Tree)(owner: Symbol): Boolean =
+        found || (tree match {
+          // the givens are inline, so the compiler has already replaced the call with its expansion
+          case Inlined(Some(call), _, _) if namedTupleGivens.contains(call.symbol) => true
+          case _                                                                   => foldOverTree(found, tree)(owner)
+        })
+    }
+    finder.foldTree(false, instance.asTerm)(Symbol.spliceOwner)
+  }
+
   inline def summonDecoders[T <: Tuple](using config: JsonCodecConfiguration): List[JsonDecoder[?]] =
     ${ summonDecodersImpl[T]('config) }
 
@@ -989,6 +1008,11 @@ private[json] object MacroHelpers {
       elemTpe.asType match {
         case '[t] =>
           Expr.summon[JsonDecoder[t]] match {
+            case Some(d) if derivesNamedTuple(d) =>
+              '{
+                given JsonCodecConfiguration = $config
+                summonInline[JsonDecoder[t]]
+              }.asExprOf[JsonDecoder[?]]
             case Some(d) => d.asExprOf[JsonDecoder[?]]
             case _ =>
               Expr.summon[scala.deriving.Mirror.Of[t]] match {
@@ -1020,6 +1044,11 @@ private[json] object MacroHelpers {
       elemTpe.asType match {
         case '[t] =>
           Expr.summon[JsonEncoder[t]] match {
+            case Some(e) if derivesNamedTuple(e) =>
+              '{
+                given JsonCodecConfiguration = $config
+                summonInline[JsonEncoder[t]]
+              }.asExprOf[JsonEncoder[?]]
             case Some(e) => e.asExprOf[JsonEncoder[?]]
             case _ =>
               Expr.summon[scala.deriving.Mirror.Of[t]] match {

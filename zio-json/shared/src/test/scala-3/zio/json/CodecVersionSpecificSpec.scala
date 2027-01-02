@@ -107,6 +107,106 @@ object CodecVersionSpecificSpec extends ZIOSpecDefault {
           codec.encoder.encodeJson(Box(Size(2.0)), None) == json,
           codec.decoder.decodeJson(json) == Right(Box(Size(2.0)))
         )
+      },
+      test("gen(using config) applies config to a named tuple field") {
+        case class Person(fullName: (firstName: String, lastName: String))
+
+        val config = JsonCodecConfiguration(fieldNameMapping = SnakeCase)
+        val codec  = DeriveJsonCodec.gen[Person](using config)
+        val person = Person((firstName = "Ada", lastName = "Lovelace"))
+        val json   = """{"full_name":{"first_name":"Ada","last_name":"Lovelace"}}"""
+        assertTrue(
+          codec.encoder.encodeJson(person, None) == json,
+          codec.decoder.decodeJson(json) == Right(person)
+        )
+      },
+      test("gen(using config) applies config to a named tuple inside another named tuple") {
+        case class Person(homeAddress: (streetName: String, geoPoint: (latDeg: Int, lonDeg: Int)))
+
+        val config = JsonCodecConfiguration(fieldNameMapping = SnakeCase)
+        val codec  = DeriveJsonCodec.gen[Person](using config)
+        val person = Person((streetName = "Main", geoPoint = (latDeg = 1, lonDeg = 2)))
+        val json   = """{"home_address":{"street_name":"Main","geo_point":{"lat_deg":1,"lon_deg":2}}}"""
+        assertTrue(
+          codec.encoder.encodeJson(person, None) == json,
+          codec.decoder.decodeJson(json) == Right(person)
+        )
+      },
+      test("gen(using config) applies config to named tuples inside a List, an Option and a Map") {
+        case class Person(
+          petNames: List[(petName: String)],
+          bestFriend: Option[(friendName: String)],
+          phoneNumbers: Map[String, (phoneNumber: Int)]
+        )
+
+        val config = JsonCodecConfiguration(fieldNameMapping = SnakeCase)
+        val codec  = DeriveJsonCodec.gen[Person](using config)
+        val person = Person(
+          petNames = List((petName = "Rex")),
+          bestFriend = Some((friendName = "Bob")),
+          phoneNumbers = Map("home" -> (phoneNumber = 1))
+        )
+        val json =
+          """{"pet_names":[{"pet_name":"Rex"}],"best_friend":{"friend_name":"Bob"},"phone_numbers":{"home":{"phone_number":1}}}"""
+        assertTrue(
+          codec.encoder.encodeJson(person, None) == json,
+          codec.decoder.decodeJson(json) == Right(person)
+        )
+      },
+      test("gen(using config) applies config to a named tuple field of a sealed trait subtype") {
+        sealed trait Shape
+        case class Circle(centerPoint: (xAxis: Int, yAxis: Int)) extends Shape
+
+        val config = JsonCodecConfiguration(fieldNameMapping = SnakeCase)
+        val codec  = DeriveJsonCodec.gen[Shape](using config)
+        val circle = Circle((xAxis = 1, yAxis = 2))
+        val json   = """{"Circle":{"center_point":{"x_axis":1,"y_axis":2}}}"""
+        assertTrue(
+          codec.encoder.encodeJson(circle, None) == json,
+          codec.decoder.decodeJson(json) == Right(circle)
+        )
+      },
+      test("gen(using config) applies config to a named tuple field even if another config is given") {
+        case class Person(fullName: (firstName: String))
+
+        given JsonCodecConfiguration = JsonCodecConfiguration(fieldNameMapping = KebabCase)
+
+        val config = JsonCodecConfiguration(fieldNameMapping = SnakeCase)
+        val codec  = DeriveJsonCodec.gen[Person](using config)
+        val person = Person((firstName = "Ada"))
+        val json   = """{"full_name":{"first_name":"Ada"}}"""
+        assertTrue(
+          codec.encoder.encodeJson(person, None) == json,
+          codec.decoder.decodeJson(json) == Right(person)
+        )
+      },
+      test("gen(using config) keeps the user's own codec of a named tuple field") {
+        type Name = (firstName: String)
+        case class Person(fullName: Name)
+
+        given JsonCodec[Name] = JsonCodec.string.transform[Name](s => (firstName = s), _.firstName)
+
+        val config = JsonCodecConfiguration(fieldNameMapping = SnakeCase)
+        val codec  = DeriveJsonCodec.gen[Person](using config)
+        val person = Person((firstName = "Ada"))
+        val json   = """{"full_name":"Ada"}"""
+        assertTrue(
+          codec.encoder.encodeJson(person, None) == json,
+          codec.decoder.decodeJson(json) == Right(person)
+        )
+      },
+      test("a config passed to deriveJsonEncoder and deriveJsonDecoder applies to nested named tuples") {
+        type Person = (homeAddress: (streetName: String))
+
+        val config         = JsonCodecConfiguration(fieldNameMapping = SnakeCase)
+        val encoder        = JsonEncoder.deriveJsonEncoder[Person](using config)
+        val decoder        = JsonDecoder.deriveJsonDecoder[Person](using config)
+        val person: Person = (homeAddress = (streetName = "Main"))
+        val json           = """{"home_address":{"street_name":"Main"}}"""
+        assertTrue(
+          encoder.encodeJson(person, None) == json,
+          decoder.decodeJson(json) == Right(person)
+        )
       }
     )
 }
