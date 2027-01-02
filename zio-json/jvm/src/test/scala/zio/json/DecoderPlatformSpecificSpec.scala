@@ -25,9 +25,22 @@ object DecoderPlatformSpecificSpec extends ZIOSpecDefault {
 
         for {
           s <- getResourceAsStringM(testFile)
-          r <- ZIO.fromEither(s.fromJson[Json]).exit
+          // a stack too small for the 100 000 levels of this file, because the default one is sometimes big enough
+          r <- onThreadWithStackOf(megabytes = 1)(s.fromJson[Json])
         } yield {
-          assert(r)(fails(equalTo("Unexpected structure")))
+          assert(r)(isLeft(equalTo("Unexpected structure")))
+        }
+      },
+      test("excessively nested structures in a Chunk[Byte]") {
+        val testFile = "json_test_suite/n_structure_open_array_object.json"
+
+        for {
+          s    <- getResourceAsStringM(testFile)
+          bytes = Chunk.fromArray(s.getBytes(StandardCharsets.UTF_8))
+          // decoding bytes catches the overflow in its own code, so the test above doesn't cover it
+          r <- onThreadWithStackOf(megabytes = 1)(bytes.fromJson[Json])
+        } yield {
+          assert(r)(isLeft(equalTo("Unexpected structure")))
         }
       },
       test("googleMapsNormal") {
