@@ -102,6 +102,12 @@ Most encoders never need tuning, but a few details of how encoding works matter 
 
 Inside a hand-written encoder, write to the `Write` that `JsonEncoder#unsafeEncode` receives, or delegate to another encoder's `JsonEncoder#unsafeEncode`. Calling `toJson` inside `JsonEncoder#unsafeEncode` encodes into a second buffer and creates an intermediate `String` that is then copied into the first. [Writing an Encoder by Hand](../reference/json-encoder.md#writing-an-encoder-by-hand) shows the pattern.
 
+### Encoding to Bytes
+
+An HTTP response body, a file or a Kafka record leaves the process as bytes. `toJson.getBytes("UTF-8")` allocates a `String` and a byte array on every call. On the JVM and Scala Native, `toJsonBytes` and `toJsonBytesArray` encode into reused per-thread buffers instead, and allocate only the resulting bytes. On Scala.js they go through a `String`.
+
+`ChunkEncoderBenchmarks` compares the two. See [Encoding to Bytes](../reference/json-encoder.md#encoding-to-bytes) for the methods.
+
 ### Compact Versus Pretty Output
 
 `toJsonPretty` writes a newline and indentation before every field and array element, and a space on each side of the `:`. The output is much larger than the compact form: for a list of small objects, it is roughly twice as many characters, and the encoder spends correspondingly longer writing them. Use `toJson` for data that machines read, and keep `toJsonPretty` for logs and files that people read.

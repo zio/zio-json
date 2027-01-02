@@ -61,6 +61,15 @@ package object json extends JsonPackagePlatformSpecific {
      * `java.lang.NumberFormatException` instead of returning a `Left`.
      */
     @inline def toJsonAST(implicit encoder: JsonEncoder[A]): Either[String, Json] = encoder.toJsonAST(a)
+
+    /**
+     * Encodes to UTF-8 bytes, avoiding the intermediate `String` on the JVM and Native. See
+     * [[JsonEncoder#encodeJsonBytes]].
+     */
+    @inline def toJsonBytes(implicit encoder: JsonEncoder[A]): Chunk[Byte] = encoder.encodeJsonBytes(a, None)
+
+    /** As [[toJsonBytes]], as the raw array before it is wrapped in a `Chunk`. */
+    @inline def toJsonBytesArray(implicit encoder: JsonEncoder[A]): Array[Byte] = encoder.encodeJsonBytesArray(a, None)
   }
 
   /**

@@ -20,8 +20,10 @@ To get a particular JSON shape from your own types, see [Control the JSON a Type
 |-------------------------------------------------------|-----------------------------------------------------------------|---------------------------------------------------------------|
 | `unsafeEncode(a, indent, out)`                        | The only abstract member: writes `a` into a `Write`             | [Writing an Encoder by Hand](#writing-an-encoder-by-hand)     |
 | `encodeJson(a, indent)`                               | Encodes a value to a `CharSequence`, compact or pretty          | [Encoding Values](#encodejson)                                |
+| `encodeJsonBytes`, `encodeJsonBytesArray`             | Encode a value to UTF-8 bytes, compact or pretty                | [Encoding to Bytes](#encoding-to-bytes)                       |
 | `toJson`                                              | Extension: compact JSON `String`                                | [Extension Methods](#extension-methods)                       |
 | `toJsonPretty`                                        | Extension: pretty JSON `String`                                 | [Extension Methods](#extension-methods)                       |
+| `toJsonBytes`, `toJsonBytesArray`                     | Extensions: compact JSON as UTF-8 bytes                         | [Encoding to Bytes](#encoding-to-bytes)                       |
 | `toJsonAST`                                           | Encodes to a `Json` tree; can be overridden                     | [Extension Methods](#extension-methods)                       |
 | `contramap`                                           | Builds an encoder for `B` from one for `A`                      | [contramap](#contramap)                                       |
 | `narrow`                                              | Retypes an encoder for a subtype                                | [narrow](#narrow)                                             |
@@ -37,7 +39,7 @@ To get a particular JSON shape from your own types, see [Control the JSON a Type
 
 ## Encoding Values
 
-`encodeJson` is the entry point that every other way of encoding ends up calling. The extension methods wrap it for everyday use.
+`encodeJson` encodes to text, and `encodeJsonBytes` encodes to UTF-8 bytes. The extension methods wrap them for everyday use.
 
 ### `encodeJson`
 
@@ -75,13 +77,15 @@ println(JsonEncoder[Person].encodeJson(Person("Ada", 36), Some(0)))
 
 ### Extension Methods
 
-`import zio.json._` adds three methods to every value that has a `JsonEncoder`. They are defined in `EncoderOps` in the package object.
+`import zio.json._` adds five methods to every value that has a `JsonEncoder`. They are defined in `EncoderOps` in the package object.
 
-| Method         | Result                 | Same as                           |
-|----------------|------------------------|-----------------------------------|
-| `toJson`       | `String`               | `encodeJson(a, None).toString`    |
-| `toJsonPretty` | `String`               | `encodeJson(a, Some(0)).toString` |
-| `toJsonAST`    | `Either[String, Json]` | `toJsonAST(a)` on the encoder     |
+| Method             | Result                 | Same as                           |
+|--------------------|------------------------|-----------------------------------|
+| `toJson`           | `String`               | `encodeJson(a, None).toString`    |
+| `toJsonPretty`     | `String`               | `encodeJson(a, Some(0)).toString` |
+| `toJsonBytes`      | `Chunk[Byte]`          | `encodeJsonBytes(a, None)`        |
+| `toJsonBytesArray` | `Array[Byte]`          | `encodeJsonBytesArray(a, None)`   |
+| `toJsonAST`        | `Either[String, Json]` | `toJsonAST(a)` on the encoder     |
 
 The extension methods called on a `Person`:
 
@@ -103,6 +107,27 @@ The default implementation encodes to text and parses the text back.
 The built-in instances override it to build the tree directly, except the tuple encoders (and so `zip` and `zipWith`) and `JsonEncoder.orElseEither`, which use the default.
 `contramap` and `JsonEncoder.suspend` forward `toJsonAST` to the encoder they wrap.
 A hand-written encoder can override it too; see [Overriding toJsonAST](#overriding-tojsonast).
+
+### Encoding to Bytes
+
+`JsonEncoder#encodeJsonBytes` and `JsonEncoder#encodeJsonBytesArray` encode to UTF-8 bytes, with the same optional indent as `encodeJson`:
+
+```scala
+final def encodeJsonBytes(a: A, indent: Option[Int] = None): Chunk[Byte]
+
+final def encodeJsonBytesArray(a: A, indent: Option[Int] = None): Array[Byte]
+```
+
+`encodeJsonBytes` wraps the array of `encodeJsonBytesArray` in a `Chunk` without copying it. The extension methods `toJsonBytes` and `toJsonBytesArray` call them with no indent:
+
+```scala mdoc
+Person("Ada", 36).toJsonBytes.size
+
+new String(Person("Ada", 36).toJsonBytesArray, "UTF-8")
+```
+
+The bytes are the same as those of `toJson.getBytes("UTF-8")`. In particular, a lone (unpaired) UTF-16 surrogate in a `String` is written as a single `?`, not as the `U+FFFD` replacement character that decoding uses for malformed bytes.
+See [Encoding to Bytes](../explanation/performance.md#encoding-to-bytes) for what it saves.
 
 ## Transforming an Encoder
 
