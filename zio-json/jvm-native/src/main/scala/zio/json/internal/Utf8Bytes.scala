@@ -1,5 +1,6 @@
 package zio.json.internal
 
+import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Arrays
 
 /**
@@ -14,6 +15,9 @@ import java.util.Arrays
  * the loop carries no capacity checks, and is pooled per thread behind a weak reference; the only per-call allocation
  * is the exact-size result. A single slot suffices even for recursive encodes: the transcode runs after its encode has
  * completed and never calls back into user code, so uses of the scratch are strictly sequential.
+ *
+ * Above `MaxTranscodableChars` the worst case no longer fits in an array, although the actual bytes may: such a payload
+ * goes through a `String`.
  */
 private[zio] object Utf8Bytes {
 
@@ -22,7 +26,12 @@ private[zio] object Utf8Bytes {
       new java.lang.ref.WeakReference(new Array[Byte](256))
   }
 
-  def fromWrite(write: FastStringWrite): Array[Byte] = transcode(write.unsafeChars, write.unsafeLength)
+  // the largest length whose worst case, `length * 3 + 1`, is at most `Int.MaxValue - 8`, which every JVM can allocate
+  private[this] final val MaxTranscodableChars = (Int.MaxValue - 9) / 3
+
+  def fromWrite(write: FastStringWrite): Array[Byte] =
+    if (write.unsafeLength <= MaxTranscodableChars) transcode(write.unsafeChars, write.unsafeLength)
+    else write.toString.getBytes(UTF_8)
 
   private[this] def scratch(n: Int): Array[Byte] = {
     var bs = scratchRef.get.get
